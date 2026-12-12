@@ -21,7 +21,10 @@
       justify-content: space-between;
       padding: 12px 14px 24px;
       gap: 12px;
+      overflow-x: hidden;
     }
+
+    /* 상단 바 */
     .top-bar {
       width: 100%;
       max-width: 430px;
@@ -50,6 +53,8 @@
     .guide-badge.visible {
       display: inline-block;
     }
+
+    /* 뷰파인더 영역 */
     .viewfinder {
       position: relative;
       width: 100%;
@@ -79,6 +84,8 @@
     .guide-overlay.active {
       display: block;
     }
+
+    /* 뷰파인더 하단 내부 배율 버튼 (0.5x / 1.0x) */
     .zoom-overlay {
       position: absolute;
       left: 50%;
@@ -115,6 +122,8 @@
       border: 1px solid rgba(255, 214, 10, 0.65);
       transform: scale(1.06);
     }
+
+    /* 상태 메시지 */
     #status {
       width: 100%;
       max-width: 430px;
@@ -124,16 +133,19 @@
       min-height: 18px;
       line-height: 1.35;
     }
+
+    /* 하단 카메라 컨트롤 바 */
     .bottom-controls {
       width: 100%;
       max-width: 430px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 4px 12px;
+      padding: 4px 10px;
+      gap: 8px;
     }
     .side-stack {
-      width: 96px;
+      width: 104px;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -159,6 +171,8 @@
       opacity: 0.35;
       cursor: not-allowed;
     }
+
+    /* iOS 스타일 흰색 이중 링 셔터 버튼 */
     .shutter-btn {
       width: 74px;
       height: 74px;
@@ -183,6 +197,8 @@
       transform: scale(0.88);
       background: #e5e5ea;
     }
+
+    /* 촬영 결과 프리뷰 & 저장 영역 */
     .capture-card {
       width: 100%;
       max-width: 430px;
@@ -228,6 +244,111 @@
       color: rgba(255, 255, 255, 0.35);
       cursor: not-allowed;
     }
+
+    /* 오른쪽 슬라이드 사이드바 */
+    .sidebar-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+      z-index: 20;
+    }
+    .sidebar-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .opacity-sidebar {
+      position: fixed;
+      top: 0;
+      right: 0;
+      width: 270px;
+      max-width: 82vw;
+      height: 100dvh;
+      background: #161618;
+      border-left: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 20px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      transform: translateX(100%);
+      transition: transform 0.24s ease;
+      z-index: 21;
+    }
+    .opacity-sidebar.open {
+      transform: translateX(0);
+    }
+    .sidebar-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .sidebar-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: #fff;
+    }
+    .close-sidebar-btn {
+      background: #2c2c2e;
+      color: #fff;
+      border: none;
+      border-radius: 999px;
+      width: 30px;
+      height: 30px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .opacity-readout {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      background: #1c1c1e;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 14px;
+      padding: 12px 14px;
+    }
+    .opacity-label {
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.65);
+    }
+    .opacity-value {
+      font-size: 20px;
+      font-weight: 800;
+      color: #ffd60a;
+    }
+    input[type="range"].opacity-slider {
+      width: 100%;
+      accent-color: #ffd60a;
+      cursor: pointer;
+      height: 24px;
+    }
+    .preset-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+    .preset-btn {
+      padding: 8px 4px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: #1c1c1e;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .preset-btn.active {
+      border-color: #ffd60a;
+      color: #ffd60a;
+      background: rgba(255, 214, 10, 0.14);
+    }
+    .sidebar-note {
+      font-size: 12px;
+      line-height: 1.45;
+      color: rgba(255, 255, 255, 0.55);
+    }
   </style>
 </head>
 <body>
@@ -260,6 +381,7 @@
     </button>
 
     <div class="side-stack">
+      <button id="openSidebar" class="side-btn" type="button" disabled>투명도 조절</button>
       <button id="switchCamera" class="side-btn" type="button">전·후면 전환</button>
     </div>
   </div>
@@ -270,6 +392,40 @@
     <button id="save" type="button" disabled>사진 저장하기</button>
   </div>
 
+  <div id="sidebarBackdrop" class="sidebar-backdrop"></div>
+  <aside id="opacitySidebar" class="opacity-sidebar" aria-label="참고 사진 투명도 사이드바">
+    <div class="sidebar-header">
+      <span class="sidebar-title">참고 사진 투명도</span>
+      <button id="closeSidebar" class="close-sidebar-btn" type="button" aria-label="사이드바 닫기">✕</button>
+    </div>
+
+    <div class="opacity-readout">
+      <span class="opacity-label">현재 불투명도</span>
+      <span id="opacityValue" class="opacity-value">40%</span>
+    </div>
+
+    <input
+      id="opacitySlider"
+      class="opacity-slider"
+      type="range"
+      min="0"
+      max="100"
+      step="1"
+      value="40"
+    />
+
+    <div class="preset-row">
+      <button class="preset-btn" type="button" data-opacity="25">25%</button>
+      <button class="preset-btn active" type="button" data-opacity="40">40%</button>
+      <button class="preset-btn" type="button" data-opacity="60">60%</button>
+      <button class="preset-btn" type="button" data-opacity="80">80%</button>
+    </div>
+
+    <div class="sidebar-note">
+      슬라이더를 움직이면 참고 사진 투명도가 바로 조절됩니다. 구도를 잡을 때는 30~50%, 디테일을 맞출 때는 60% 이상이 편리해요.
+    </div>
+  </aside>
+
   <canvas id="canvas" style="display:none;"></canvas>
 
   <script>
@@ -278,6 +434,13 @@
     const guideBadge = document.getElementById("guideBadge");
     const guideInput = document.getElementById("guideInput");
     const toggleGuide = document.getElementById("toggleGuide");
+    const openSidebarBtn = document.getElementById("openSidebar");
+    const closeSidebarBtn = document.getElementById("closeSidebar");
+    const opacitySidebar = document.getElementById("opacitySidebar");
+    const sidebarBackdrop = document.getElementById("sidebarBackdrop");
+    const opacitySlider = document.getElementById("opacitySlider");
+    const opacityValue = document.getElementById("opacityValue");
+    const presetBtns = Array.from(document.querySelectorAll(".preset-btn"));
     const zoom05Btn = document.getElementById("zoom05");
     const zoom10Btn = document.getElementById("zoom10");
     const switchCamera = document.getElementById("switchCamera");
@@ -293,6 +456,24 @@
     let currentStream = null;
     let facingMode = "environment";
     let zoomLevel = 1.0;
+    let guideOpacityPercent = 40;
+
+    function syncOpacityUI(percent) {
+      guideOpacityPercent = Math.min(100, Math.max(0, Number(percent) || 0));
+      guide.style.opacity = String(guideOpacityPercent / 100);
+      opacitySlider.value = String(guideOpacityPercent);
+      opacityValue.textContent = `${guideOpacityPercent}%`;
+      guideBadge.textContent = `가이드 ${guideOpacityPercent}%`;
+
+      presetBtns.forEach((btn) => {
+        btn.classList.toggle("active", Number(btn.dataset.opacity) === guideOpacityPercent);
+      });
+    }
+
+    function setSidebarOpen(isOpen) {
+      opacitySidebar.classList.toggle("open", isOpen);
+      sidebarBackdrop.classList.toggle("open", isOpen);
+    }
 
     function applyZoomUI() {
       zoom05Btn.classList.toggle("active", zoomLevel === 0.5);
@@ -395,7 +576,6 @@
             : "후면 카메라 (1.0x)";
         }
       } catch (err) {
-        // 0.5x 전용 장치/제약 실패 시 기본 facingMode 스트림으로 복구 시도
         if (targetZoom === 0.5) {
           try {
             const fallbackStream = await openStream({ facingMode: { ideal: targetFacingMode } });
@@ -413,7 +593,6 @@
           }
         }
 
-        // 이전 스트림이 살아있으면 유지
         if (prevStream && prevStream.active) {
           currentStream = prevStream;
           facingMode = prevFacing;
@@ -436,6 +615,20 @@
       startCamera(nextMode, zoomLevel);
     });
 
+    openSidebarBtn.addEventListener("click", () => setSidebarOpen(true));
+    closeSidebarBtn.addEventListener("click", () => setSidebarOpen(false));
+    sidebarBackdrop.addEventListener("click", () => setSidebarOpen(false));
+
+    opacitySlider.addEventListener("input", (e) => {
+      syncOpacityUI(e.target.value);
+    });
+
+    presetBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        syncOpacityUI(btn.dataset.opacity);
+      });
+    });
+
     guideInput.addEventListener("change", (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
@@ -445,12 +638,14 @@
       }
       currentGuideUrl = URL.createObjectURL(file);
       guide.src = currentGuideUrl;
+      syncOpacityUI(guideOpacityPercent);
       guide.classList.add("active");
       guideBadge.classList.add("visible");
       toggleGuide.disabled = false;
+      openSidebarBtn.disabled = false;
       toggleGuide.classList.add("active-toggle");
       toggleGuide.textContent = "가이드 끄기";
-      statusEl.textContent = "참고 사진이 40%로 표시됩니다.";
+      statusEl.textContent = `참고 사진이 ${guideOpacityPercent}%로 표시됩니다.`;
     });
 
     toggleGuide.addEventListener("click", () => {
@@ -519,6 +714,7 @@
       statusEl.textContent = "사진 파일 다운로드를 시작했어요.";
     });
 
+    syncOpacityUI(40);
     startCamera(facingMode, zoomLevel);
   </script>
 </body>
