@@ -93,6 +93,7 @@
       height: 100%;
       object-fit: cover;
       display: block;
+      background: #0c0c0e;
     }
     .guide-overlay {
       position: absolute;
@@ -177,15 +178,32 @@
       transform: scale(1.06);
     }
 
-    /* 상태 메시지 */
-    #status {
+    /* 상태 메시지 & 재시도 바 */
+    .status-row {
       width: 100%;
       max-width: 430px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 24px;
+      flex-wrap: wrap;
+    }
+    #status {
       font-size: 12px;
-      color: rgba(255, 255, 255, 0.72);
+      color: rgba(255, 255, 255, 0.76);
       text-align: center;
-      min-height: 18px;
       line-height: 1.35;
+    }
+    .retry-btn {
+      font-size: 11px;
+      font-weight: 700;
+      color: #000;
+      background: #ffd60a;
+      border: none;
+      border-radius: 999px;
+      padding: 4px 10px;
+      cursor: pointer;
     }
 
     /* 하단 카메라 컨트롤 바 */
@@ -435,7 +453,7 @@
   </div>
 
   <div class="viewfinder">
-    <video id="video" autoplay playsinline muted></video>
+    <video id="video" autoplay playsinline muted webkit-playsinline></video>
     <img id="guide" class="guide-overlay" alt="가이드 사진" />
     <div id="frameGuide" class="frame-guide visible"></div>
     <div id="gridOverlay" class="grid-overlay"></div>
@@ -446,7 +464,10 @@
     </div>
   </div>
 
-  <div id="status">카메라를 준비하는 중이에요...</div>
+  <div class="status-row">
+    <div id="status">카메라를 준비하는 중이에요...</div>
+    <button id="retryCamera" class="retry-btn" type="button">다시 켜기</button>
+  </div>
 
   <div class="bottom-controls">
     <div class="side-stack">
@@ -497,3 +518,515 @@
       <div class="control-top">
         <span class="opacity-label">윤곽 대비 (그림자 느낌)</span>
         <span id="contrastValue" class="opacity-value">135%</span>
+      </div>
+      <input id="contrastSlider" class="opacity-slider" type="range" min="80" max="220" step="5" value="135" />
+    </div>
+
+    <div class="control-box">
+      <div class="control-top">
+        <span class="opacity-label">참고 사진 크기</span>
+        <span id="scaleValue" class="opacity-value">100%</span>
+      </div>
+      <input id="scaleSlider" class="opacity-slider" type="range" min="60" max="160" step="1" value="100" />
+    </div>
+
+    <div class="control-box">
+      <div class="control-top">
+        <span class="opacity-label">가로 위치 (좌/우)</span>
+        <span id="posXValue" class="opacity-value">0%</span>
+      </div>
+      <input id="posXSlider" class="opacity-slider" type="range" min="-45" max="45" step="1" value="0" />
+    </div>
+
+    <div class="control-box">
+      <div class="control-top">
+        <span class="opacity-label">세로 위치 (상/하)</span>
+        <span id="posYValue" class="opacity-value">0%</span>
+      </div>
+      <input id="posYSlider" class="opacity-slider" type="range" min="-45" max="45" step="1" value="0" />
+    </div>
+
+    <button id="resetGuideTransform" class="reset-guide-btn" type="button">위치·대비 초기화</button>
+
+    <div class="sidebar-note">
+      참고 사진을 흑백과 대비로 띄우면 색 겹침이 줄어 피사체 형태와 위치를 맞추기 쉬워집니다. 필요할 때 상단 [흑백] 버튼으로 컬러로도 바꿀 수 있어요.
+    </div>
+  </aside>
+
+  <canvas id="canvas" style="display:none;"></canvas>
+
+  <script>
+    const video = document.getElementById("video");
+    const guide = document.getElementById("guide");
+    const guideBadge = document.getElementById("guideBadge");
+    const frameGuide = document.getElementById("frameGuide");
+    const gridOverlay = document.getElementById("gridOverlay");
+    const toggleMonoBtn = document.getElementById("toggleMono");
+    const toggleFrameBtn = document.getElementById("toggleFrame");
+    const toggleGridBtn = document.getElementById("toggleGrid");
+    const guideInput = document.getElementById("guideInput");
+    const toggleGuide = document.getElementById("toggleGuide");
+    const openSidebarBtn = document.getElementById("openSidebar");
+    const closeSidebarBtn = document.getElementById("closeSidebar");
+    const opacitySidebar = document.getElementById("opacitySidebar");
+    const sidebarBackdrop = document.getElementById("sidebarBackdrop");
+    const opacitySlider = document.getElementById("opacitySlider");
+    const opacityValue = document.getElementById("opacityValue");
+    const contrastSlider = document.getElementById("contrastSlider");
+    const contrastValue = document.getElementById("contrastValue");
+    const scaleSlider = document.getElementById("scaleSlider");
+    const scaleValue = document.getElementById("scaleValue");
+    const posXSlider = document.getElementById("posXSlider");
+    const posXValue = document.getElementById("posXValue");
+    const posYSlider = document.getElementById("posYSlider");
+    const posYValue = document.getElementById("posYValue");
+    const resetGuideTransformBtn = document.getElementById("resetGuideTransform");
+    const presetBtns = Array.from(document.querySelectorAll(".preset-btn"));
+    const zoom05Btn = document.getElementById("zoom05");
+    const zoom10Btn = document.getElementById("zoom10");
+    const switchCamera = document.getElementById("switchCamera");
+    const retryCameraBtn = document.getElementById("retryCamera");
+    const canvas = document.getElementById("canvas");
+    const photo = document.getElementById("photo");
+    const emptyHint = document.getElementById("emptyHint");
+    const snap = document.getElementById("snap");
+    const save = document.getElementById("save");
+    const statusEl = document.getElementById("status");
+
+    let latestBlob = null;
+    let currentGuideUrl = null;
+    let currentStream = null;
+    let facingMode = "environment";
+    let zoomLevel = 1.0;
+    let guideOpacityPercent = 40;
+    let guideContrastPercent = 135;
+    let isMonoEnabled = true;
+    let guideScalePercent = 100;
+    let guidePosXPercent = 0;
+    let guidePosYPercent = 0;
+    let initTimer = null;
+
+    function syncFilterUI() {
+      const monoValue = isMonoEnabled ? "100%" : "0%";
+      guide.style.filter = `grayscale(${monoValue}) contrast(${guideContrastPercent}%)`;
+      contrastSlider.value = String(guideContrastPercent);
+      contrastValue.textContent = `${guideContrastPercent}%`;
+      toggleMonoBtn.classList.toggle("active", isMonoEnabled);
+    }
+
+    function syncOpacityUI(percent) {
+      guideOpacityPercent = Math.min(100, Math.max(0, Number(percent) || 0));
+      guide.style.opacity = String(guideOpacityPercent / 100);
+      opacitySlider.value = String(guideOpacityPercent);
+      opacityValue.textContent = `${guideOpacityPercent}%`;
+      guideBadge.textContent = `가이드 ${guideOpacityPercent}%`;
+
+      presetBtns.forEach((btn) => {
+        btn.classList.toggle("active", Number(btn.dataset.opacity) === guideOpacityPercent);
+      });
+    }
+
+    function syncTransformUI(scalePct = guideScalePercent, xPct = guidePosXPercent, yPct = guidePosYPercent) {
+      guideScalePercent = Math.min(160, Math.max(60, Number(scalePct) || 100));
+      guidePosXPercent = Math.min(45, Math.max(-45, Number(xPct) || 0));
+      guidePosYPercent = Math.min(45, Math.max(-45, Number(yPct) || 0));
+
+      const scaleFactor = guideScalePercent / 100;
+      guide.style.transform = `translate(${guidePosXPercent}%, ${guidePosYPercent}%) scale(${scaleFactor})`;
+
+      scaleSlider.value = String(guideScalePercent);
+      scaleValue.textContent = `${guideScalePercent}%`;
+
+      posXSlider.value = String(guidePosXPercent);
+      posXValue.textContent = `${guidePosXPercent > 0 ? `+${guidePosXPercent}` : guidePosXPercent}%`;
+
+      posYSlider.value = String(guidePosYPercent);
+      posYValue.textContent = `${guidePosYPercent > 0 ? `+${guidePosYPercent}` : guidePosYPercent}%`;
+    }
+
+    function setSidebarOpen(isOpen) {
+      opacitySidebar.classList.toggle("open", isOpen);
+      sidebarBackdrop.classList.toggle("open", isOpen);
+    }
+
+    function applyZoomUI() {
+      zoom05Btn.classList.toggle("active", zoomLevel === 0.5);
+      zoom10Btn.classList.toggle("active", zoomLevel === 1.0);
+    }
+
+    function stopCurrentStream() {
+      if (currentStream) {
+        currentStream.getTracks().forEach((track) => track.stop());
+        currentStream = null;
+      }
+    }
+
+    async function findUltraWideDeviceId() {
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const videoDevices = devices.filter((d) => d.kind === "videoinput");
+        const ultraWide = videoDevices.find((d) =>
+          /ultra\s*wide|ultrawide|0\.5|wide angle|back dual|triple/i.test(d.label)
+        );
+        return ultraWide ? ultraWide.deviceId : null;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    async function tryApplyTrackZoom(stream, targetZoom) {
+      const [track] = stream.getVideoTracks();
+      if (!track || !track.getCapabilities || !track.applyConstraints) {
+        return false;
+      }
+      const caps = track.getCapabilities();
+      if (caps.zoom && typeof caps.zoom.min === "number" && typeof caps.zoom.max === "number") {
+        const clamped = Math.min(caps.zoom.max, Math.max(caps.zoom.min, targetZoom));
+        try {
+          await track.applyConstraints({ advanced: [{ zoom: clamped }] });
+          return true;
+        } catch (e) {
+          return false;
+        }
+      }
+      return false;
+    }
+
+    function waitForVideoFrame(videoEl, timeoutMs = 4500) {
+      return new Promise((resolve) => {
+        if (videoEl.readyState >= 2 && videoEl.videoWidth > 0) {
+          resolve(true);
+          return;
+        }
+
+        let settled = false;
+        const finish = (ok) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          videoEl.removeEventListener("loadedmetadata", onReady);
+          videoEl.removeEventListener("loadeddata", onReady);
+          videoEl.removeEventListener("playing", onPlaying);
+          resolve(ok);
+        };
+
+        const onReady = () => {
+          if (videoEl.videoWidth > 0) {
+            videoEl.play().catch(() => {});
+          }
+        };
+
+        const onPlaying = () => {
+          finish(videoEl.videoWidth > 0);
+        };
+
+        const timer = setTimeout(() => {
+          finish(videoEl.videoWidth > 0);
+        }, timeoutMs);
+
+        videoEl.addEventListener("loadedmetadata", onReady);
+        videoEl.addEventListener("loadeddata", onReady);
+        videoEl.addEventListener("playing", onPlaying);
+      });
+    }
+
+    async function openStreamWithFallback(targetFacingMode, targetZoom) {
+      if (targetZoom === 0.5 && targetFacingMode === "environment") {
+        const ultraWideId = await findUltraWideDeviceId();
+        if (ultraWideId) {
+          try {
+            const stream = await navigator.mediaDevices.getUserMedia({
+              video: { deviceId: { exact: ultraWideId } },
+              audio: false,
+            });
+            return { stream, usedUltraWide: true, usedFallbackAny: false };
+          } catch (e) {
+            // 아래 기본 제약으로 진행
+          }
+        }
+      }
+
+      const candidates = [
+        { facingMode: targetFacingMode },
+        { facingMode: { ideal: targetFacingMode } },
+        true,
+      ];
+
+      let lastErr = null;
+      for (let i = 0; i < candidates.length; i += 1) {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: candidates[i],
+            audio: false,
+          });
+          return {
+            stream,
+            usedUltraWide: false,
+            usedFallbackAny: i === candidates.length - 1,
+          };
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+
+      throw lastErr || new Error("NotReadableError");
+    }
+
+    async function startCamera(targetFacingMode, targetZoom = zoomLevel) {
+      if (initTimer) {
+        clearTimeout(initTimer);
+        initTimer = null;
+      }
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        statusEl.textContent = "이 브라우저는 카메라 API를 지원하지 않아요 (HTTPS 및 Safari 확인).";
+        return;
+      }
+
+      statusEl.textContent = "카메라를 준비하는 중이에요...";
+
+      initTimer = setTimeout(() => {
+        if (!video.videoWidth) {
+          statusEl.textContent = "영상 스트림이 늦어지고 있어요. '다시 켜기'를 눌러보세요.";
+        }
+      }, 5000);
+
+      const prevStream = currentStream;
+      const prevFacing = facingMode;
+      const prevZoom = zoomLevel;
+
+      try {
+        const { stream: nextStream, usedUltraWide, usedFallbackAny } = await openStreamWithFallback(
+          targetFacingMode,
+          targetZoom
+        );
+
+        if (prevStream && prevStream !== nextStream) {
+          prevStream.getTracks().forEach((track) => track.stop());
+        }
+
+        currentStream = nextStream;
+        facingMode = targetFacingMode;
+        zoomLevel = targetZoom;
+
+        video.srcObject = null;
+        video.srcObject = nextStream;
+
+        try {
+          await video.play();
+        } catch (playErr) {
+          // 이벤트 리스너와 재시도로 보완
+        }
+
+        const hasFrame = await waitForVideoFrame(video, 4500);
+        const appliedZoom = await tryApplyTrackZoom(nextStream, targetZoom);
+        applyZoomUI();
+
+        if (initTimer) {
+          clearTimeout(initTimer);
+          initTimer = null;
+        }
+
+        if (!hasFrame) {
+          statusEl.textContent = "카메라 스트림은 열렸지만 화면 프레임이 아직 없어요. '다시 켜기'를 눌러주세요.";
+          return;
+        }
+
+        if (targetZoom === 0.5) {
+          statusEl.textContent = (usedUltraWide || appliedZoom)
+            ? "0.5x 광각 카메라 준비 완료"
+            : "0.5x 선택됨 (기기/브라우저 제한으로 1.0x 화면일 수 있어요)";
+        } else if (usedFallbackAny) {
+          statusEl.textContent = "기본 카메라 연결 완료";
+        } else {
+          statusEl.textContent = targetFacingMode === "user"
+            ? "전면 카메라 준비 완료 (1.0x)"
+            : "후면 카메라 준비 완료 (1.0x)";
+        }
+      } catch (err) {
+        if (initTimer) {
+          clearTimeout(initTimer);
+          initTimer = null;
+        }
+
+        if (prevStream && prevStream.active) {
+          currentStream = prevStream;
+          facingMode = prevFacing;
+          zoomLevel = prevZoom;
+          video.srcObject = prevStream;
+          video.play().catch(() => {});
+          applyZoomUI();
+        } else {
+          stopCurrentStream();
+        }
+
+        const errName = err && err.name ? err.name : "오류";
+        if (errName === "NotAllowedError" || errName === "PermissionDeniedError") {
+          statusEl.textContent = "카메라 권한이 거부되었어요. Safari/기기 설정에서 카메라를 허용해 주세요.";
+        } else if (errName === "NotReadableError" || errName === "TrackStartError") {
+          statusEl.textContent = "다른 앱이나 탭이 카메라를 사용 중이에요. 다른 앱을 닫고 '다시 켜기'를 눌러주세요.";
+        } else {
+          statusEl.textContent = `카메라를 열 수 없어요 (${errName}). '다시 켜기'를 눌러보세요.`;
+        }
+      }
+    }
+
+    retryCameraBtn.addEventListener("click", () => {
+      startCamera(facingMode, zoomLevel);
+    });
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && currentStream) {
+        const activeTrack = currentStream.getVideoTracks()[0];
+        if (!activeTrack || activeTrack.readyState === "ended") {
+          startCamera(facingMode, zoomLevel);
+        } else {
+          video.play().catch(() => {});
+        }
+      }
+    });
+
+    toggleMonoBtn.addEventListener("click", () => {
+      isMonoEnabled = !isMonoEnabled;
+      syncFilterUI();
+    });
+
+    toggleFrameBtn.addEventListener("click", () => {
+      const nextVisible = frameGuide.classList.toggle("visible");
+      toggleFrameBtn.classList.toggle("active", nextVisible);
+    });
+
+    toggleGridBtn.addEventListener("click", () => {
+      const nextVisible = gridOverlay.classList.toggle("visible");
+      toggleGridBtn.classList.toggle("active", nextVisible);
+    });
+
+    zoom05Btn.addEventListener("click", () => startCamera(facingMode, 0.5));
+    zoom10Btn.addEventListener("click", () => startCamera(facingMode, 1.0));
+    switchCamera.addEventListener("click", () => {
+      const nextMode = facingMode === "environment" ? "user" : "environment";
+      startCamera(nextMode, zoomLevel);
+    });
+
+    openSidebarBtn.addEventListener("click", () => setSidebarOpen(true));
+    closeSidebarBtn.addEventListener("click", () => setSidebarOpen(false));
+    sidebarBackdrop.addEventListener("click", () => setSidebarOpen(false));
+
+    opacitySlider.addEventListener("input", (e) => {
+      syncOpacityUI(e.target.value);
+    });
+
+    presetBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        syncOpacityUI(btn.dataset.opacity);
+      });
+    });
+
+    contrastSlider.addEventListener("input", (e) => {
+      guideContrastPercent = Math.min(220, Math.max(80, Number(e.target.value) || 135));
+      syncFilterUI();
+    });
+
+    scaleSlider.addEventListener("input", (e) => {
+      syncTransformUI(e.target.value, guidePosXPercent, guidePosYPercent);
+    });
+
+    posXSlider.addEventListener("input", (e) => {
+      syncTransformUI(guideScalePercent, e.target.value, guidePosYPercent);
+    });
+
+    posYSlider.addEventListener("input", (e) => {
+      syncTransformUI(guideScalePercent, guidePosXPercent, e.target.value);
+    });
+
+    resetGuideTransformBtn.addEventListener("click", () => {
+      guideContrastPercent = 135;
+      isMonoEnabled = true;
+      syncFilterUI();
+      syncTransformUI(100, 0, 0);
+    });
+
+    guideInput.addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+
+      if (currentGuideUrl) {
+        URL.revokeObjectURL(currentGuideUrl);
+      }
+      currentGuideUrl = URL.createObjectURL(file);
+      guide.src = currentGuideUrl;
+      syncOpacityUI(guideOpacityPercent);
+      syncFilterUI();
+      syncTransformUI(guideScalePercent, guidePosXPercent, guidePosYPercent);
+      guide.classList.add("active");
+      guideBadge.classList.add("visible");
+      toggleGuide.disabled = false;
+      openSidebarBtn.disabled = false;
+      toggleGuide.classList.add("active-toggle");
+      toggleGuide.textContent = "가이드 끄기";
+      statusEl.textContent = `흑백 가이드(${guideOpacityPercent}%)가 켜졌어요. 형태와 위치를 맞춰보세요.`;
+    });
+
+    toggleGuide.addEventListener("click", () => {
+      if (!guide.src) return;
+      const isActive = guide.classList.toggle("active");
+      guideBadge.classList.toggle("visible", isActive);
+      toggleGuide.classList.toggle("active-toggle", isActive);
+      toggleGuide.textContent = isActive ? "가이드 끄기" : "가이드 켜기";
+    });
+
+    snap.addEventListener("click", () => {
+      if (!video.videoWidth) {
+        statusEl.textContent = "카메라 화면이 아직 준비되지 않았어요.";
+        return;
+      }
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      photo.src = canvas.toDataURL("image/jpeg", 0.92);
+      photo.classList.add("has-photo");
+      emptyHint.classList.add("hidden");
+
+      canvas.toBlob(
+        (blob) => {
+          latestBlob = blob;
+          save.disabled = !blob;
+          statusEl.textContent = "촬영 완료! 아래 '사진 저장하기'를 눌러보세요.";
+        },
+        "image/jpeg",
+        0.92
+      );
+    });
+
+    save.addEventListener("click", async () => {
+      if (!latestBlob) return;
+
+      const fileName = `camera_${Date.now()}.jpg`;
+      const file = new File([latestBlob], fileName, { type: "image/jpeg" });
+
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: "촬영한 사진",
+          });
+          statusEl.textContent = "공유 메뉴에서 '이미지 저장'을 누르면 사진 앱에 저장돼요.";
+          return;
+        } catch (err) {
+          if (err && err.name === "AbortError") {
+            statusEl.textContent = "저장이 취소되었어요.";
+            return;
+          }
+        }
+      }
+
+      const url = URL.createObjectURL(latestBlob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
