@@ -146,6 +146,48 @@
     video.mirrored {
       transform: scaleX(-1);
     }
+
+    /* 화면이 안 켜졌을 때 표시되는 직접 시작 오버레이 */
+    .cam-placeholder {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 20px;
+      text-align: center;
+      background: rgba(12, 12, 14, 0.88);
+      z-index: 2;
+    }
+    .cam-placeholder.hidden {
+      display: none;
+    }
+    .cam-placeholder-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #fff;
+    }
+    .cam-placeholder-desc {
+      font-size: 11.5px;
+      color: rgba(255, 255, 255, 0.68);
+      line-height: 1.45;
+      max-width: 280px;
+      word-break: break-word;
+    }
+    .start-cam-btn {
+      background: #ffd60a;
+      color: #000;
+      border: none;
+      border-radius: 999px;
+      padding: 10px 18px;
+      font-size: 12.5px;
+      font-weight: 800;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
     .guide-overlay {
       position: absolute;
       inset: 0;
@@ -157,7 +199,7 @@
       transform-origin: center center;
       pointer-events: none;
       display: none;
-      z-index: 1;
+      z-index: 2;
     }
     .guide-overlay.active {
       display: block;
@@ -167,7 +209,6 @@
       filter: contrast(135%) brightness(115%);
     }
 
-    /* 가이드 프레임 테두리 & 3x3 격자선 */
     .frame-guide {
       position: absolute;
       inset: 10px;
@@ -175,7 +216,7 @@
       border-radius: 16px;
       pointer-events: none;
       display: none;
-      z-index: 2;
+      z-index: 3;
     }
     .frame-guide.visible {
       display: block;
@@ -185,7 +226,7 @@
       inset: 0;
       pointer-events: none;
       display: none;
-      z-index: 2;
+      z-index: 3;
       background-image:
         linear-gradient(to right, rgba(255, 255, 255, 0.24) 1px, transparent 1px),
         linear-gradient(to bottom, rgba(255, 255, 255, 0.24) 1px, transparent 1px);
@@ -195,7 +236,6 @@
       display: block;
     }
 
-    /* 뷰파인더 하단 내부 배율 버튼 (0.5x / 1.0x) */
     .zoom-overlay {
       position: absolute;
       left: 50%;
@@ -206,7 +246,7 @@
       gap: 8px;
       padding: 4px 6px;
       border-radius: 999px;
-      background: rgba(20, 20, 22, 0.78);
+      background: rgba(20, 20, 22, 0.82);
       z-index: 4;
     }
     .zoom-btn {
@@ -245,10 +285,11 @@
       z-index: 5;
     }
     #status {
-      font-size: 12px;
-      color: rgba(255, 255, 255, 0.82);
+      font-size: 11.5px;
+      color: rgba(255, 255, 255, 0.84);
       text-align: center;
       line-height: 1.35;
+      word-break: break-word;
     }
     .retry-btn {
       font-size: 11px;
@@ -304,7 +345,6 @@
       cursor: not-allowed;
     }
 
-    /* iOS 스타일 흰색 이중 링 셔터 버튼 */
     .shutter-btn {
       width: 74px;
       height: 74px;
@@ -327,7 +367,6 @@
       pointer-events: none;
     }
 
-    /* 촬영 결과 프리뷰 & 저장 영역 */
     .capture-card {
       width: 100%;
       max-width: 430px;
@@ -536,6 +575,11 @@
 
   <div id="viewfinder" class="viewfinder">
     <video id="video" autoplay playsinline muted webkit-playsinline></video>
+    <div id="camPlaceholder" class="cam-placeholder">
+      <div id="placeholderTitle" class="cam-placeholder-title">카메라 대기 중</div>
+      <div id="placeholderDesc" class="cam-placeholder-desc">버튼을 눌러 카메라를 켜거나 권한을 확인해 주세요.</div>
+      <button id="startCamOverlayBtn" class="start-cam-btn" type="button">카메라 켜기</button>
+    </div>
     <img id="guide" class="guide-overlay edge-mode" alt="가이드 사진" />
     <div id="frameGuide" class="frame-guide visible"></div>
     <div id="gridOverlay" class="grid-overlay"></div>
@@ -547,7 +591,7 @@
   </div>
 
   <div class="status-row">
-    <div id="status">카메라를 준비하는 중이에요...</div>
+    <div id="status">준비 중...</div>
     <button id="retryCamera" class="retry-btn" type="button">다시 켜기</button>
   </div>
 
@@ -657,6 +701,11 @@
     const closeInappBanner = document.getElementById("closeInappBanner");
     const viewfinder = document.getElementById("viewfinder");
     const video = document.getElementById("video");
+    const camPlaceholder = document.getElementById("camPlaceholder");
+    const placeholderTitle = document.getElementById("placeholderTitle");
+    const placeholderDesc = document.getElementById("placeholderDesc");
+    const startCamOverlayBtn = document.getElementById("startCamOverlayBtn");
+
     const guide = document.getElementById("guide");
     const guideBadge = document.getElementById("guideBadge");
     const frameGuide = document.getElementById("frameGuide");
@@ -714,6 +763,7 @@
     let facingMode = "environment";
     let isMirrored = false;
     let zoomLevel = 1.0;
+    let isStartingCamera = false;
 
     let guideOpacityPercent = 55;
     let edgeThreshold = 48;
@@ -725,7 +775,6 @@
     let guideScalePercent = 100;
     let guidePosXPercent = 0;
     let guidePosYPercent = 0;
-    let initTimer = null;
 
     if (/KAKAOTALK|Instagram|FBAN|FBAV|Line\/|NAVER/i.test(navigator.userAgent)) {
       inappBanner.classList.add("visible");
@@ -733,6 +782,16 @@
     closeInappBanner.addEventListener("click", () => {
       inappBanner.classList.remove("visible");
     });
+
+    function showPlaceholder(title, desc) {
+      placeholderTitle.textContent = title;
+      placeholderDesc.textContent = desc;
+      camPlaceholder.classList.remove("hidden");
+    }
+
+    function hidePlaceholder() {
+      camPlaceholder.classList.add("hidden");
+    }
 
     function applyMirrorUI() {
       video.classList.toggle("mirrored", isMirrored);
@@ -828,14 +887,12 @@
 
           let mag = Math.hypot(lumR - lumL, lumD - lumU) * 1.45;
 
-          // 중심 집중 모드: 바깥쪽 자잘한 배경/행인 선은 약화
           if (centerFocusEnabled) {
             const distNorm = Math.hypot(x - cx, y - cy) / maxR;
             const centerWeight = Math.max(0.32, 1.15 - distNorm * 0.72);
             mag *= centerWeight;
           }
 
-          // 인물 영역 강조: 피부톤 인근 선은 더 선명하게 유지
           if (skinBoostEnabled && skinMap[idx]) {
             mag *= 1.32;
           }
@@ -846,7 +903,6 @@
         }
       }
 
-      // 윤곽선 굵기 보강 (dilate)
       const thickMap = new Float32Array(edgeMap);
       const rad = Math.max(0, edgeThickness - 1);
       if (rad > 0) {
@@ -945,304 +1001,165 @@
       zoom10Btn.classList.toggle("active", zoomLevel === 1.0);
     }
 
-    function stopCurrentStream() {
-      if (currentStream) {
-        currentStream.getTracks().forEach((track) => track.stop());
-        currentStream = null;
+    function stopStream(stream) {
+      if (stream) {
+        stream.getTracks().forEach((track) => {
+          try {
+            track.stop();
+          } catch (e) {}
+        });
       }
     }
 
-    async function findUltraWideDeviceId() {
-      try {
-        const devices = await navigator.mediaDevices.enumerateDevices();
-        const videoDevices = devices.filter((d) => d.kind === "videoinput");
-        const ultraWide = videoDevices.find((d) =>
-          /ultra\s*wide|ultrawide|0\.5|wide angle|back dual|triple/i.test(d.label)
-        );
-        return ultraWide ? ultraWide.deviceId : null;
-      } catch (e) {
-        return null;
-      }
-    }
-
-    async function tryApplyTrackZoom(stream, targetZoom) {
+    async function trySoftZoom(stream, targetZoom) {
       const [track] = stream.getVideoTracks();
-      if (!track || !track.getCapabilities || !track.applyConstraints) {
-        return false;
-      }
-      const caps = track.getCapabilities();
-      if (caps.zoom && typeof caps.zoom.min === "number" && typeof caps.zoom.max === "number") {
-        const clamped = Math.min(caps.zoom.max, Math.max(caps.zoom.min, targetZoom));
-        try {
+      if (!track || !track.getCapabilities || !track.applyConstraints) return false;
+      try {
+        const caps = track.getCapabilities();
+        if (caps.zoom && typeof caps.zoom.min === "number" && typeof caps.zoom.max === "number") {
+          const clamped = Math.min(caps.zoom.max, Math.max(caps.zoom.min, targetZoom));
           await track.applyConstraints({ advanced: [{ zoom: clamped }] });
           return true;
-        } catch (e) {
-          return false;
         }
-      }
+      } catch (e) {}
       return false;
     }
 
-    function waitForVideoFrame(videoEl, timeoutMs = 4500) {
+    async function requestMediaStream(targetFacingMode) {
+      const primary = {
+        video: { facingMode: { ideal: targetFacingMode } },
+        audio: false,
+      };
+      try {
+        return await navigator.mediaDevices.getUserMedia(primary);
+      } catch (e) {
+        return await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      }
+    }
+
+    function waitFrameReady(videoEl, ms = 3500) {
       return new Promise((resolve) => {
-        if (videoEl.readyState >= 2 && videoEl.videoWidth > 0) {
+        if (videoEl.videoWidth > 0 && videoEl.readyState >= 2) {
           resolve(true);
           return;
         }
-
-        let settled = false;
+        let done = false;
         const finish = (ok) => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(timer);
-          videoEl.removeEventListener("loadedmetadata", onReady);
-          videoEl.removeEventListener("loadeddata", onReady);
-          videoEl.removeEventListener("playing", onPlaying);
+          if (done) return;
+          done = true;
+          clearTimeout(t);
+          videoEl.removeEventListener("loadedmetadata", check);
+          videoEl.removeEventListener("canplay", check);
+          videoEl.removeEventListener("playing", check);
           resolve(ok);
         };
-
-        const onReady = () => {
+        const check = () => {
           if (videoEl.videoWidth > 0) {
             videoEl.play().catch(() => {});
+            finish(true);
           }
         };
-
-        const onPlaying = () => {
-          finish(videoEl.videoWidth > 0);
-        };
-
-        const timer = setTimeout(() => {
-          finish(videoEl.videoWidth > 0);
-        }, timeoutMs);
-
-        videoEl.addEventListener("loadedmetadata", onReady);
-        videoEl.addEventListener("loadeddata", onReady);
-        videoEl.addEventListener("playing", onPlaying);
+        const t = setTimeout(() => finish(videoEl.videoWidth > 0), ms);
+        videoEl.addEventListener("loadedmetadata", check);
+        videoEl.addEventListener("canplay", check);
+        videoEl.addEventListener("playing", check);
       });
     }
 
-    async function openStreamWithFallback(targetFacingMode, targetZoom) {
-      if (targetZoom === 0.5 && targetFacingMode === "environment") {
-        const ultraWideId = await findUltraWideDeviceId();
-        if (ultraWideId) {
-          try {
-            const stream = await navigator.mediaDevices.getUserMedia({
-              video: { deviceId: { exact: ultraWideId } },
-              audio: false,
-            });
-            return { stream, usedUltraWide: true, usedFallbackAny: false };
-          } catch (e) {
-            // 기본 제약으로 진행
-          }
-        }
-      }
-
-      const candidates = [
-        { facingMode: targetFacingMode },
-        { facingMode: { ideal: targetFacingMode } },
-        true,
-      ];
-
-      let lastErr = null;
-      for (let i = 0; i < candidates.length; i += 1) {
-        try {
-          const stream = await navigator.mediaDevices.getUserMedia({
-            video: candidates[i],
-            audio: false,
-          });
-          return {
-            stream,
-            usedUltraWide: false,
-            usedFallbackAny: i === candidates.length - 1,
-          };
-        } catch (err) {
-          lastErr = err;
-        }
-      }
-
-      throw lastErr || new Error("NotReadableError");
-    }
-
-    async function startCamera(targetFacingMode, targetZoom = zoomLevel) {
-      if (initTimer) {
-        clearTimeout(initTimer);
-        initTimer = null;
-      }
+    async function startCamera(targetFacingMode = facingMode, targetZoom = zoomLevel, isAuto = false) {
+      if (isStartingCamera) return;
+      isStartingCamera = true;
 
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        statusEl.textContent = "이 브라우저는 카메라 API를 지원하지 않아요 (HTTPS 및 Safari 확인).";
+        isStartingCamera = false;
+        const msg = "이 환경에서는 카메라 API를 쓸 수 없어요 (HTTPS 및 Safari 확인).";
+        statusEl.textContent = msg;
+        showPlaceholder("카메라 미지원 환경", msg);
         return;
       }
 
-      statusEl.textContent = "카메라를 준비하는 중이에요...";
+      statusEl.textContent = "카메라 연결 중...";
+      if (!isAuto) {
+        showPlaceholder("카메라 켜는 중...", "권한 팝업이 뜨면 '허용'을 눌러주세요.");
+      }
 
-      initTimer = setTimeout(() => {
-        if (!video.videoWidth) {
-          statusEl.textContent = "영상 스트림이 늦어지고 있어요. '다시 켜기'를 눌러보세요.";
-        }
-      }, 5000);
-
-      const prevStream = currentStream;
-      const prevFacing = facingMode;
-      const prevZoom = zoomLevel;
+      const oldStream = currentStream;
 
       try {
-        const { stream: nextStream, usedUltraWide, usedFallbackAny } = await openStreamWithFallback(
-          targetFacingMode,
-          targetZoom
-        );
+        const nextStream = await requestMediaStream(targetFacingMode);
 
-        if (prevStream && prevStream !== nextStream) {
-          prevStream.getTracks().forEach((track) => track.stop());
-        }
-
-        currentStream = nextStream;
-        facingMode = targetFacingMode;
-        zoomLevel = targetZoom;
-
-        if (prevFacing !== targetFacingMode) {
+        if (facingMode !== targetFacingMode) {
           isMirrored = targetFacingMode === "user";
           applyMirrorUI();
         }
+        facingMode = targetFacingMode;
+        zoomLevel = targetZoom;
+        applyZoomUI();
 
-        video.srcObject = null;
+        video.pause();
         video.srcObject = nextStream;
+        video.load();
 
         try {
           await video.play();
-        } catch (playErr) {
-          // 이벤트 리스너로 보완
+        } catch (playErr) {}
+
+        const frameOk = await waitFrameReady(video, 3500);
+        const zoomApplied = await trySoftZoom(nextStream, targetZoom);
+
+        if (oldStream && oldStream !== nextStream) {
+          stopStream(oldStream);
         }
+        currentStream = nextStream;
 
-        const hasFrame = await waitForVideoFrame(video, 4500);
-        const appliedZoom = await tryApplyTrackZoom(nextStream, targetZoom);
-        applyZoomUI();
+        const track = nextStream.getVideoTracks()[0];
+        const diag = `w:${video.videoWidth}x${video.videoHeight} r:${video.readyState} s:${track ? track.readyState : "none"}`;
 
-        if (initTimer) {
-          clearTimeout(initTimer);
-          initTimer = null;
-        }
-
-        if (!hasFrame) {
-          statusEl.textContent = "카메라 스트림은 열렸지만 화면 프레임이 아직 없어요. '다시 켜기'를 눌러주세요.";
-          return;
-        }
-
-        if (targetZoom === 0.5) {
-          statusEl.textContent = (usedUltraWide || appliedZoom)
-            ? "0.5x 광각 카메라 준비 완료"
-            : "0.5x 선택됨 (기기/브라우저 제한으로 1.0x 화면일 수 있어요)";
-        } else if (usedFallbackAny) {
-          statusEl.textContent = "기본 카메라 연결 완료";
+        if (frameOk && video.videoWidth > 0) {
+          hidePlaceholder();
+          if (targetZoom === 0.5 && !zoomApplied) {
+            statusEl.textContent = `1.0x 화면 유지됨 (기기 0.5x 미지원) · ${diag}`;
+          } else {
+            statusEl.textContent = `${targetFacingMode === "user" ? "전면" : "후면"} ${targetZoom}x · ${diag}`;
+          }
         } else {
-          statusEl.textContent = targetFacingMode === "user"
-            ? "전면 카메라 준비 완료 (1.0x)"
-            : "후면 카메라 준비 완료 (1.0x)";
+          showPlaceholder(
+            "영상 프레임 대기 중",
+            `스트림은 열렸지만 화면이 아직 안 나와요 (${diag}). '카메라 켜기'를 다시 눌러보세요.`
+          );
+          statusEl.textContent = `프레임 미수신 · ${diag}`;
         }
       } catch (err) {
-        if (initTimer) {
-          clearTimeout(initTimer);
-          initTimer = null;
-        }
+        const name = (err && err.name) ? err.name : "Error";
+        const message = (err && err.message) ? err.message : "";
 
-        if (prevStream && prevStream.active) {
-          currentStream = prevStream;
-          facingMode = prevFacing;
-          zoomLevel = prevZoom;
-          video.srcObject = prevStream;
+        if (oldStream && oldStream.active) {
+          currentStream = oldStream;
+          video.srcObject = oldStream;
           video.play().catch(() => {});
-          applyZoomUI();
+          hidePlaceholder();
         } else {
-          stopCurrentStream();
+          stopStream(oldStream);
+          currentStream = null;
+          showPlaceholder(
+            `카메라 열기 실패 (${name})`,
+            message || "브라우저/기기 권한을 확인하고 '카메라 켜기'를 눌러주세요."
+          );
         }
-
-        const errName = err && err.name ? err.name : "오류";
-        if (errName === "NotAllowedError" || errName === "PermissionDeniedError") {
-          statusEl.textContent = "카메라 권한이 거부되었어요. Safari/기기 설정에서 카메라를 허용해 주세요.";
-        } else if (errName === "NotReadableError" || errName === "TrackStartError") {
-          statusEl.textContent = "다른 앱이나 탭이 카메라를 사용 중이에요. 다른 앱을 닫고 '다시 켜기'를 눌러주세요.";
-        } else {
-          statusEl.textContent = `카메라를 열 수 없어요 (${errName}). '다시 켜기'를 눌러보세요.`;
-        }
+        statusEl.textContent = `오류: ${name} ${message ? "- " + message : ""}`;
+      } finally {
+        isStartingCamera = false;
       }
     }
 
-    let gestureMode = null;
-    let dragStartX = 0;
-    let dragStartY = 0;
-    let startPosX = 0;
-    let startPosY = 0;
-    let startPinchDist = 0;
-    let startScale = 100;
+    startCamOverlayBtn.addEventListener("click", () => startCamera(facingMode, zoomLevel, false));
+    retryCameraBtn.addEventListener("click", () => startCamera(facingMode, zoomLevel, false));
 
-    function getTouchDistance(t1, t2) {
-      return Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
-    }
-
-    viewfinder.addEventListener("touchstart", (e) => {
-      if (!guide.classList.contains("active")) return;
-      const rect = viewfinder.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
-
-      if (e.touches.length === 2) {
-        gestureMode = "pinch";
-        startPinchDist = Math.max(10, getTouchDistance(e.touches[0], e.touches[1]));
-        startScale = guideScalePercent;
-      } else if (e.touches.length === 1) {
-        gestureMode = "drag";
-        dragStartX = e.touches[0].clientX;
-        dragStartY = e.touches[0].clientY;
-        startPosX = guidePosXPercent;
-        startPosY = guidePosYPercent;
-      }
-    }, { passive: true });
-
-    viewfinder.addEventListener("touchmove", (e) => {
-      if (!gestureMode || !guide.classList.contains("active")) return;
-      const rect = viewfinder.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
-
-      if (e.touches.length === 2) {
-        gestureMode = "pinch";
-        const dist = getTouchDistance(e.touches[0], e.touches[1]);
-        const nextScale = Math.round(startScale * (dist / startPinchDist));
-        syncTransformUI(nextScale, guidePosXPercent, guidePosYPercent);
-      } else if (e.touches.length === 1 && gestureMode === "drag") {
-        const dxPct = ((e.touches[0].clientX - dragStartX) / rect.width) * 100;
-        const dyPct = ((e.touches[0].clientY - dragStartY) / rect.height) * 100;
-        syncTransformUI(
-          guideScalePercent,
-          Math.round(startPosX + dxPct),
-          Math.round(startPosY + dyPct)
-        );
-      }
-    }, { passive: true });
-
-    viewfinder.addEventListener("touchend", (e) => {
-      if (e.touches.length === 0) {
-        gestureMode = null;
-      } else if (e.touches.length === 1) {
-        gestureMode = "drag";
-        dragStartX = e.touches[0].clientX;
-        dragStartY = e.touches[0].clientY;
-        startPosX = guidePosXPercent;
-        startPosY = guidePosYPercent;
-      }
-    }, { passive: true });
-
-    retryCameraBtn.addEventListener("click", () => {
-      startCamera(facingMode, zoomLevel);
-    });
-
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible" && currentStream) {
-        const activeTrack = currentStream.getVideoTracks()[0];
-        if (!activeTrack || activeTrack.readyState === "ended") {
-          startCamera(facingMode, zoomLevel);
-        } else {
-          video.play().catch(() => {});
-        }
-      }
+    zoom05Btn.addEventListener("click", () => startCamera(facingMode, 0.5, false));
+    zoom10Btn.addEventListener("click", () => startCamera(facingMode, 1.0, false));
+    switchCamera.addEventListener("click", () => {
+      const nextMode = facingMode === "environment" ? "user" : "environment";
+      startCamera(nextMode, zoomLevel, false);
     });
 
     toggleMirrorBtn.addEventListener("click", () => {
@@ -1277,13 +1194,6 @@
     toggleGridBtn.addEventListener("click", () => {
       const nextVisible = gridOverlay.classList.toggle("visible");
       toggleGridBtn.classList.toggle("active", nextVisible);
-    });
-
-    zoom05Btn.addEventListener("click", () => startCamera(facingMode, 0.5));
-    zoom10Btn.addEventListener("click", () => startCamera(facingMode, 1.0));
-    switchCamera.addEventListener("click", () => {
-      const nextMode = facingMode === "environment" ? "user" : "environment";
-      startCamera(nextMode, zoomLevel);
     });
 
     openSidebarBtn.addEventListener("click", () => setSidebarOpen(true));
@@ -1382,6 +1292,71 @@
       toggleGuide.textContent = isActive ? "가이드 끄기" : "가이드 켜기";
     });
 
+    // 뷰파인더 위 드래그·핀치 (버튼 터치와 간섭 없도록 뷰파인더 내부만 처리)
+    let gestureMode = null;
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let startPosX = 0;
+    let startPosY = 0;
+    let startPinchDist = 0;
+    let startScale = 100;
+
+    function getTouchDistance(t1, t2) {
+      return Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+    }
+
+    viewfinder.addEventListener("touchstart", (e) => {
+      if (e.target.closest("button")) return;
+      if (!guide.classList.contains("active")) return;
+      const rect = viewfinder.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+
+      if (e.touches.length === 2) {
+        gestureMode = "pinch";
+        startPinchDist = Math.max(10, getTouchDistance(e.touches[0], e.touches[1]));
+        startScale = guideScalePercent;
+      } else if (e.touches.length === 1) {
+        gestureMode = "drag";
+        dragStartX = e.touches[0].clientX;
+        dragStartY = e.touches[0].clientY;
+        startPosX = guidePosXPercent;
+        startPosY = guidePosYPercent;
+      }
+    }, { passive: true });
+
+    viewfinder.addEventListener("touchmove", (e) => {
+      if (!gestureMode || !guide.classList.contains("active")) return;
+      const rect = viewfinder.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+
+      if (e.touches.length === 2) {
+        gestureMode = "pinch";
+        const dist = getTouchDistance(e.touches[0], e.touches[1]);
+        const nextScale = Math.round(startScale * (dist / startPinchDist));
+        syncTransformUI(nextScale, guidePosXPercent, guidePosYPercent);
+      } else if (e.touches.length === 1 && gestureMode === "drag") {
+        const dxPct = ((e.touches[0].clientX - dragStartX) / rect.width) * 100;
+        const dyPct = ((e.touches[0].clientY - dragStartY) / rect.height) * 100;
+        syncTransformUI(
+          guideScalePercent,
+          Math.round(startPosX + dxPct),
+          Math.round(startPosY + dyPct)
+        );
+      }
+    }, { passive: true });
+
+    viewfinder.addEventListener("touchend", (e) => {
+      if (e.touches.length === 0) {
+        gestureMode = null;
+      } else if (e.touches.length === 1) {
+        gestureMode = "drag";
+        dragStartX = e.touches[0].clientX;
+        dragStartY = e.touches[0].clientY;
+        startPosX = guidePosXPercent;
+        startPosY = guidePosYPercent;
+      }
+    }, { passive: true });
+
     snap.addEventListener("click", () => {
       if (!video.videoWidth) {
         statusEl.textContent = "카메라 화면이 아직 준비되지 않았어요.";
@@ -1401,3 +1376,59 @@
 
       photo.src = canvas.toDataURL("image/jpeg", 0.92);
       photo.classList.add("has-photo");
+      emptyHint.classList.add("hidden");
+
+      canvas.toBlob(
+        (blob) => {
+          latestBlob = blob;
+          save.disabled = !blob;
+          statusEl.textContent = "촬영 완료! 아래 '사진 저장하기'를 눌러보세요.";
+        },
+        "image/jpeg",
+        0.92
+      );
+    });
+
+    save.addEventListener("click", async () => {
+      if (!latestBlob) return;
+
+      const fileName = `camera_${Date.now()}.jpg`;
+      const file = new File([latestBlob], fileName, { type: "image/jpeg" });
+
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: "촬영한 사진",
+          });
+          statusEl.textContent = "공유 메뉴에서 '이미지 저장'을 누르면 사진 앱에 저장돼요.";
+          return;
+        } catch (err) {
+          if (err && err.name === "AbortError") {
+            statusEl.textContent = "저장이 취소되었어요.";
+            return;
+          }
+        }
+      }
+
+      const url = URL.createObjectURL(latestBlob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      statusEl.textContent = "사진 파일 다운로드를 시작했어요.";
+    });
+
+    applyMirrorUI();
+    applyRatioUI();
+    syncEdgeControlsUI();
+    syncOpacityUI(55);
+    syncFilterUI();
+    syncTransformUI(100, 0, 0);
+    startCamera(facingMode, zoomLevel, true);
+  </script>
+</body>
+</html>
