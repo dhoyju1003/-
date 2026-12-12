@@ -152,8 +152,8 @@
       width: 100%;
       height: 100%;
       object-fit: contain;
-      opacity: 0.45;
-      filter: grayscale(100%) contrast(135%);
+      opacity: 0.55;
+      filter: grayscale(100%) contrast(140%);
       transform-origin: center center;
       pointer-events: none;
       display: none;
@@ -164,7 +164,7 @@
     }
     .guide-overlay.edge-mode {
       mix-blend-mode: screen;
-      filter: contrast(150%) brightness(115%);
+      filter: contrast(135%) brightness(115%);
     }
 
     /* 가이드 프레임 테두리 & 3x3 격자선 */
@@ -392,15 +392,15 @@
       position: fixed;
       top: 0;
       right: 0;
-      width: 286px;
-      max-width: 84vw;
+      width: 292px;
+      max-width: 85vw;
       height: 100dvh;
       background: #161618;
       border-left: 1px solid rgba(255, 255, 255, 0.14);
-      padding: 18px 16px 24px;
+      padding: 18px 16px 26px;
       display: none;
       flex-direction: column;
-      gap: 14px;
+      gap: 12px;
       overflow-y: auto;
       z-index: 21;
     }
@@ -428,14 +428,34 @@
       font-weight: 700;
       cursor: pointer;
     }
+    .toggle-pill-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .pill-toggle {
+      padding: 8px 6px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: #1c1c1e;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .pill-toggle.active {
+      border-color: #ffd60a;
+      color: #ffd60a;
+      background: rgba(255, 214, 10, 0.14);
+    }
     .control-box {
       background: #1c1c1e;
       border: 1px solid rgba(255, 255, 255, 0.08);
       border-radius: 14px;
-      padding: 11px 12px;
+      padding: 10px 12px;
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 5px;
     }
     .control-top {
       display: flex;
@@ -444,10 +464,10 @@
     }
     .opacity-label {
       font-size: 12px;
-      color: rgba(255, 255, 255, 0.68);
+      color: rgba(255, 255, 255, 0.7);
     }
     .opacity-value {
-      font-size: 16px;
+      font-size: 15px;
       font-weight: 800;
       color: #ffd60a;
     }
@@ -490,9 +510,9 @@
       cursor: pointer;
     }
     .sidebar-note {
-      font-size: 12px;
+      font-size: 11.5px;
       line-height: 1.45;
-      color: rgba(255, 255, 255, 0.55);
+      color: rgba(255, 255, 255, 0.56);
     }
   </style>
 </head>
@@ -505,18 +525,18 @@
   <div class="top-bar">
     <span class="app-label">GUIDE CAMERA</span>
     <div class="top-actions">
-      <button id="toggleEdge" class="mini-chip" type="button">윤곽선</button>
-      <button id="toggleMono" class="mini-chip active" type="button">흑백</button>
+      <button id="toggleEdge" class="mini-chip active" type="button">윤곽선</button>
+      <button id="toggleMono" class="mini-chip" type="button">흑백</button>
       <button id="toggleFrame" class="mini-chip active" type="button">테두리</button>
       <button id="toggleGrid" class="mini-chip" type="button">격자</button>
       <button id="cycleRatio" class="mini-chip" type="button">3:4</button>
-      <span id="guideBadge" class="guide-badge">가이드 45%</span>
+      <span id="guideBadge" class="guide-badge">가이드 55%</span>
     </div>
   </div>
 
   <div id="viewfinder" class="viewfinder">
     <video id="video" autoplay playsinline muted webkit-playsinline></video>
-    <img id="guide" class="guide-overlay" alt="가이드 사진" />
+    <img id="guide" class="guide-overlay edge-mode" alt="가이드 사진" />
     <div id="frameGuide" class="frame-guide visible"></div>
     <div id="gridOverlay" class="grid-overlay"></div>
 
@@ -558,31 +578,44 @@
   <div id="sidebarBackdrop" class="sidebar-backdrop"></div>
   <aside id="opacitySidebar" class="opacity-sidebar" aria-label="참고 사진 가이드 조절 사이드바">
     <div class="sidebar-header">
-      <span class="sidebar-title">참고 사진 조절</span>
+      <span class="sidebar-title">윤곽선 · 가이드 조절</span>
       <button id="closeSidebar" class="close-sidebar-btn" type="button" aria-label="사이드바 닫기">✕</button>
+    </div>
+
+    <div class="toggle-pill-row">
+      <button id="toggleCenterFocus" class="pill-toggle active" type="button">중심 집중 (주변 약화)</button>
+      <button id="toggleSkinBoost" class="pill-toggle active" type="button">인물 영역 강조</button>
+    </div>
+
+    <div class="control-box">
+      <div class="control-top">
+        <span class="opacity-label">윤곽선 진하기(임계값)</span>
+        <span id="thresholdValue" class="opacity-value">보통(48)</span>
+      </div>
+      <input id="thresholdSlider" class="opacity-slider" type="range" min="20" max="95" step="2" value="48" />
+    </div>
+
+    <div class="control-box">
+      <div class="control-top">
+        <span class="opacity-label">윤곽선 굵기</span>
+        <span id="thicknessValue" class="opacity-value">2px</span>
+      </div>
+      <input id="thicknessSlider" class="opacity-slider" type="range" min="1" max="4" step="1" value="2" />
     </div>
 
     <div class="control-box">
       <div class="control-top">
         <span class="opacity-label">투명도</span>
-        <span id="opacityValue" class="opacity-value">45%</span>
+        <span id="opacityValue" class="opacity-value">55%</span>
       </div>
-      <input id="opacitySlider" class="opacity-slider" type="range" min="0" max="100" step="1" value="45" />
+      <input id="opacitySlider" class="opacity-slider" type="range" min="0" max="100" step="1" value="55" />
     </div>
 
     <div class="preset-row">
-      <button class="preset-btn" type="button" data-opacity="25">25%</button>
-      <button class="preset-btn active" type="button" data-opacity="45">45%</button>
-      <button class="preset-btn" type="button" data-opacity="65">65%</button>
-      <button class="preset-btn" type="button" data-opacity="85">85%</button>
-    </div>
-
-    <div class="control-box">
-      <div class="control-top">
-        <span class="opacity-label">윤곽 대비</span>
-        <span id="contrastValue" class="opacity-value">135%</span>
-      </div>
-      <input id="contrastSlider" class="opacity-slider" type="range" min="80" max="240" step="5" value="135" />
+      <button class="preset-btn" type="button" data-opacity="35">35%</button>
+      <button class="preset-btn active" type="button" data-opacity="55">55%</button>
+      <button class="preset-btn" type="button" data-opacity="75">75%</button>
+      <button class="preset-btn" type="button" data-opacity="90">90%</button>
     </div>
 
     <div class="control-box">
@@ -609,10 +642,10 @@
       <input id="posYSlider" class="opacity-slider" type="range" min="-50" max="50" step="1" value="0" />
     </div>
 
-    <button id="resetGuideTransform" class="reset-guide-btn" type="button">위치·필터 초기화</button>
+    <button id="resetGuideTransform" class="reset-guide-btn" type="button">윤곽선·위치 초기화</button>
 
     <div class="sidebar-note">
-      뷰파인더 위에서 한 손가락으로 드래그해 위치를 옮기고, 두 손가락으로 핀치해 크기를 맞출 수 있어요. [윤곽선]을 켜면 경계선 위주로 보여 배경과 덜 겹칩니다.
+      <b>윤곽선 진하기</b>를 높이면 자잘한 배경·사물 선이 줄고 굵은 경계만 남아요. <b>중심 집중</b>은 가장자리 잡선을 줄이고, <b>인물 영역 강조</b>는 피부톤 주변 윤곽을 더 살려줍니다.
     </div>
   </aside>
 
@@ -640,10 +673,15 @@
     const closeSidebarBtn = document.getElementById("closeSidebar");
     const opacitySidebar = document.getElementById("opacitySidebar");
     const sidebarBackdrop = document.getElementById("sidebarBackdrop");
+
+    const toggleCenterFocusBtn = document.getElementById("toggleCenterFocus");
+    const toggleSkinBoostBtn = document.getElementById("toggleSkinBoost");
+    const thresholdSlider = document.getElementById("thresholdSlider");
+    const thresholdValue = document.getElementById("thresholdValue");
+    const thicknessSlider = document.getElementById("thicknessSlider");
+    const thicknessValue = document.getElementById("thicknessValue");
     const opacitySlider = document.getElementById("opacitySlider");
     const opacityValue = document.getElementById("opacityValue");
-    const contrastSlider = document.getElementById("contrastSlider");
-    const contrastValue = document.getElementById("contrastValue");
     const scaleSlider = document.getElementById("scaleSlider");
     const scaleValue = document.getElementById("scaleValue");
     const posXSlider = document.getElementById("posXSlider");
@@ -652,6 +690,7 @@
     const posYValue = document.getElementById("posYValue");
     const resetGuideTransformBtn = document.getElementById("resetGuideTransform");
     const presetBtns = Array.from(document.querySelectorAll(".preset-btn"));
+
     const zoom05Btn = document.getElementById("zoom05");
     const zoom10Btn = document.getElementById("zoom10");
     const switchCamera = document.getElementById("switchCamera");
@@ -676,16 +715,18 @@
     let isMirrored = false;
     let zoomLevel = 1.0;
 
-    let guideOpacityPercent = 45;
-    let guideContrastPercent = 135;
-    let isMonoEnabled = true;
-    let isEdgeMode = false;
+    let guideOpacityPercent = 55;
+    let edgeThreshold = 48;
+    let edgeThickness = 2;
+    let centerFocusEnabled = true;
+    let skinBoostEnabled = true;
+    let isMonoEnabled = false;
+    let isEdgeMode = true;
     let guideScalePercent = 100;
     let guidePosXPercent = 0;
     let guidePosYPercent = 0;
     let initTimer = null;
 
-    // 인앱 브라우저 감지
     if (/KAKAOTALK|Instagram|FBAN|FBAV|Line\/|NAVER/i.test(navigator.userAgent)) {
       inappBanner.classList.add("visible");
     }
@@ -706,19 +747,39 @@
       if (currentRatio === "4:3") viewfinder.classList.add("ratio-4-3");
     }
 
+    function syncEdgeControlsUI() {
+      toggleCenterFocusBtn.classList.toggle("active", centerFocusEnabled);
+      toggleSkinBoostBtn.classList.toggle("active", skinBoostEnabled);
+      thresholdSlider.value = String(edgeThreshold);
+      thresholdValue.textContent = edgeThreshold <= 34
+        ? `선명(${edgeThreshold})`
+        : edgeThreshold <= 62
+          ? `보통(${edgeThreshold})`
+          : `핵심만(${edgeThreshold})`;
+      thicknessSlider.value = String(edgeThickness);
+      thicknessValue.textContent = `${edgeThickness}px`;
+    }
+
     function syncFilterUI() {
-      toggleMonoBtn.classList.toggle("active", isMonoEnabled);
+      toggleMonoBtn.classList.toggle("active", !isEdgeMode && isMonoEnabled);
       toggleEdgeBtn.classList.toggle("active", isEdgeMode);
       guide.classList.toggle("edge-mode", isEdgeMode);
 
       if (isEdgeMode) {
-        guide.style.filter = `contrast(${Math.max(140, guideContrastPercent)}%) brightness(120%)`;
+        guide.style.filter = "contrast(120%) brightness(112%)";
       } else {
         const monoValue = isMonoEnabled ? "100%" : "0%";
-        guide.style.filter = `grayscale(${monoValue}) contrast(${guideContrastPercent}%)`;
+        guide.style.filter = `grayscale(${monoValue}) contrast(135%)`;
       }
-      contrastSlider.value = String(guideContrastPercent);
-      contrastValue.textContent = `${guideContrastPercent}%`;
+    }
+
+    function isLikelySkinTone(r, g, b) {
+      if (r < 65 || g < 40 || b < 25) return false;
+      if (r <= g || r <= b) return false;
+      const maxC = Math.max(r, g, b);
+      const minC = Math.min(r, g, b);
+      if (maxC - minC < 15) return false;
+      return r > 95 && g > 40 && b > 20 && (r - g) > 12 && r > b;
     }
 
     function buildEdgeImage(imgEl) {
@@ -735,36 +796,85 @@
       ctx.drawImage(imgEl, 0, 0, w, h);
 
       const srcData = ctx.getImageData(0, 0, w, h);
-      const outData = ctx.createImageData(w, h);
       const s = srcData.data;
-      const o = outData.data;
+      const edgeMap = new Float32Array(w * h);
+      const skinMap = new Uint8Array(w * h);
 
-      // 간단한 소벨/밝기 구배 기반 윤곽선 추출 (투명 배경 위에 밝은 윤곽선)
+      if (skinBoostEnabled) {
+        for (let i = 0; i < w * h; i += 1) {
+          const p = i * 4;
+          if (isLikelySkinTone(s[p], s[p + 1], s[p + 2])) {
+            skinMap[i] = 1;
+          }
+        }
+      }
+
+      const cx = w * 0.5;
+      const cy = h * 0.5;
+      const maxR = Math.hypot(cx, cy) || 1;
+
       for (let y = 1; y < h - 1; y += 1) {
         for (let x = 1; x < w - 1; x += 1) {
-          const idx = (y * w + x) * 4;
-          const idxL = (y * w + (x - 1)) * 4;
-          const idxR = (y * w + (x + 1)) * 4;
-          const idxU = ((y - 1) * w + x) * 4;
-          const idxD = ((y + 1) * w + x) * 4;
+          const idx = y * w + x;
+          const pL = (y * w + (x - 1)) * 4;
+          const pR = (y * w + (x + 1)) * 4;
+          const pU = ((y - 1) * w + x) * 4;
+          const pD = ((y + 1) * w + x) * 4;
 
-          const lumL = 0.299 * s[idxL] + 0.587 * s[idxL + 1] + 0.114 * s[idxL + 2];
-          const lumR = 0.299 * s[idxR] + 0.587 * s[idxR + 1] + 0.114 * s[idxR + 2];
-          const lumU = 0.299 * s[idxU] + 0.587 * s[idxU + 1] + 0.114 * s[idxU + 2];
-          const lumD = 0.299 * s[idxD] + 0.587 * s[idxD + 1] + 0.114 * s[idxD + 2];
+          const lumL = 0.299 * s[pL] + 0.587 * s[pL + 1] + 0.114 * s[pL + 2];
+          const lumR = 0.299 * s[pR] + 0.587 * s[pR + 1] + 0.114 * s[pR + 2];
+          const lumU = 0.299 * s[pU] + 0.587 * s[pU + 1] + 0.114 * s[pU + 2];
+          const lumD = 0.299 * s[pD] + 0.587 * s[pD + 1] + 0.114 * s[pD + 2];
 
-          const gx = lumR - lumL;
-          const gy = lumD - lumU;
-          const mag = Math.min(255, Math.hypot(gx, gy) * 2.1);
+          let mag = Math.hypot(lumR - lumL, lumD - lumU) * 1.45;
 
-          if (mag > 32) {
-            o[idx] = 255;
-            o[idx + 1] = 232;
-            o[idx + 2] = 110;
-            o[idx + 3] = mag;
-          } else {
-            o[idx + 3] = 0;
+          // 중심 집중 모드: 바깥쪽 자잘한 배경/행인 선은 약화
+          if (centerFocusEnabled) {
+            const distNorm = Math.hypot(x - cx, y - cy) / maxR;
+            const centerWeight = Math.max(0.32, 1.15 - distNorm * 0.72);
+            mag *= centerWeight;
           }
+
+          // 인물 영역 강조: 피부톤 인근 선은 더 선명하게 유지
+          if (skinBoostEnabled && skinMap[idx]) {
+            mag *= 1.32;
+          }
+
+          if (mag >= edgeThreshold) {
+            edgeMap[idx] = Math.min(255, (mag - edgeThreshold * 0.55) * 2.6 + 135);
+          }
+        }
+      }
+
+      // 윤곽선 굵기 보강 (dilate)
+      const thickMap = new Float32Array(edgeMap);
+      const rad = Math.max(0, edgeThickness - 1);
+      if (rad > 0) {
+        for (let y = rad; y < h - rad; y += 1) {
+          for (let x = rad; x < w - rad; x += 1) {
+            const idx = y * w + x;
+            let best = edgeMap[idx];
+            for (let dy = -rad; dy <= rad; dy += 1) {
+              for (let dx = -rad; dx <= rad; dx += 1) {
+                const v = edgeMap[(y + dy) * w + (x + dx)] * 0.92;
+                if (v > best) best = v;
+              }
+            }
+            thickMap[idx] = best;
+          }
+        }
+      }
+
+      const outData = ctx.createImageData(w, h);
+      const o = outData.data;
+      for (let i = 0; i < w * h; i += 1) {
+        const val = thickMap[i];
+        if (val > 25) {
+          const p = i * 4;
+          o[p] = 255;
+          o[p + 1] = 228;
+          o[p + 2] = 92;
+          o[p + 3] = Math.min(255, Math.round(val));
         }
       }
 
@@ -990,7 +1100,6 @@
         facingMode = targetFacingMode;
         zoomLevel = targetZoom;
 
-        // 카메라 전환 시 전면은 기본 반전, 후면은 기본 정방향으로 맞춤
         if (prevFacing !== targetFacingMode) {
           isMirrored = targetFacingMode === "user";
           applyMirrorUI();
@@ -1058,8 +1167,7 @@
       }
     }
 
-    // 뷰파인더 위 직접 터치 드래그 & 두 손가락 핀치 줌
-    let gestureMode = null; // "drag" | "pinch"
+    let gestureMode = null;
     let dragStartX = 0;
     let dragStartY = 0;
     let startPosX = 0;
@@ -1152,7 +1260,7 @@
     toggleEdgeBtn.addEventListener("click", async () => {
       isEdgeMode = !isEdgeMode;
       await refreshGuideSource();
-      statusEl.textContent = isEdgeMode ? "참고 사진 윤곽선 모드 켜짐" : "일반 참고 사진 모드";
+      statusEl.textContent = isEdgeMode ? "선명한 윤곽선 모드 켜짐" : "일반 참고 사진 모드";
     });
 
     toggleMonoBtn.addEventListener("click", () => {
@@ -1182,6 +1290,30 @@
     closeSidebarBtn.addEventListener("click", () => setSidebarOpen(false));
     sidebarBackdrop.addEventListener("click", () => setSidebarOpen(false));
 
+    toggleCenterFocusBtn.addEventListener("click", async () => {
+      centerFocusEnabled = !centerFocusEnabled;
+      syncEdgeControlsUI();
+      await refreshGuideSource();
+    });
+
+    toggleSkinBoostBtn.addEventListener("click", async () => {
+      skinBoostEnabled = !skinBoostEnabled;
+      syncEdgeControlsUI();
+      await refreshGuideSource();
+    });
+
+    thresholdSlider.addEventListener("input", async (e) => {
+      edgeThreshold = Math.min(95, Math.max(20, Number(e.target.value) || 48));
+      syncEdgeControlsUI();
+      await refreshGuideSource();
+    });
+
+    thicknessSlider.addEventListener("input", async (e) => {
+      edgeThickness = Math.min(4, Math.max(1, Number(e.target.value) || 2));
+      syncEdgeControlsUI();
+      await refreshGuideSource();
+    });
+
     opacitySlider.addEventListener("input", (e) => {
       syncOpacityUI(e.target.value);
     });
@@ -1190,11 +1322,6 @@
       btn.addEventListener("click", () => {
         syncOpacityUI(btn.dataset.opacity);
       });
-    });
-
-    contrastSlider.addEventListener("input", (e) => {
-      guideContrastPercent = Math.min(240, Math.max(80, Number(e.target.value) || 135));
-      syncFilterUI();
     });
 
     scaleSlider.addEventListener("input", (e) => {
@@ -1210,9 +1337,13 @@
     });
 
     resetGuideTransformBtn.addEventListener("click", async () => {
-      guideContrastPercent = 135;
-      isMonoEnabled = true;
-      isEdgeMode = false;
+      edgeThreshold = 48;
+      edgeThickness = 2;
+      centerFocusEnabled = true;
+      skinBoostEnabled = true;
+      isEdgeMode = true;
+      isMonoEnabled = false;
+      syncEdgeControlsUI();
       await refreshGuideSource();
       syncTransformUI(100, 0, 0);
     });
@@ -1238,7 +1369,7 @@
         openSidebarBtn.disabled = false;
         toggleGuide.classList.add("active-toggle");
         toggleGuide.textContent = "가이드 끄기";
-        statusEl.textContent = `참고 사진(${guideOpacityPercent}%) 표시됨 · 터치 드래그/핀치로 맞춰보세요.`;
+        statusEl.textContent = "선명한 윤곽선 가이드가 켜졌어요. 주변 잡선을 줄여 핵심 피사체만 남겨두었습니다.";
       };
       img.src = rawGuideUrl;
     });
@@ -1270,58 +1401,3 @@
 
       photo.src = canvas.toDataURL("image/jpeg", 0.92);
       photo.classList.add("has-photo");
-      emptyHint.classList.add("hidden");
-
-      canvas.toBlob(
-        (blob) => {
-          latestBlob = blob;
-          save.disabled = !blob;
-          statusEl.textContent = "촬영 완료! 아래 '사진 저장하기'를 눌러보세요.";
-        },
-        "image/jpeg",
-        0.92
-      );
-    });
-
-    save.addEventListener("click", async () => {
-      if (!latestBlob) return;
-
-      const fileName = `camera_${Date.now()}.jpg`;
-      const file = new File([latestBlob], fileName, { type: "image/jpeg" });
-
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        try {
-          await navigator.share({
-            files: [file],
-            title: "촬영한 사진",
-          });
-          statusEl.textContent = "공유 메뉴에서 '이미지 저장'을 누르면 사진 앱에 저장돼요.";
-          return;
-        } catch (err) {
-          if (err && err.name === "AbortError") {
-            statusEl.textContent = "저장이 취소되었어요.";
-            return;
-          }
-        }
-      }
-
-      const url = URL.createObjectURL(latestBlob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = fileName;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      statusEl.textContent = "사진 파일 다운로드를 시작했어요.";
-    });
-
-    applyMirrorUI();
-    applyRatioUI();
-    syncOpacityUI(45);
-    syncFilterUI();
-    syncTransformUI(100, 0, 0);
-    startCamera(facingMode, zoomLevel);
-  </script>
-</body>
-</html>
