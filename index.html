@@ -22,8 +22,6 @@
       padding: 12px 14px 24px;
       gap: 12px;
     }
-
-    /* 상단 바 */
     .top-bar {
       width: 100%;
       max-width: 430px;
@@ -52,8 +50,6 @@
     .guide-badge.visible {
       display: inline-block;
     }
-
-    /* 뷰파인더 영역 */
     .viewfinder {
       position: relative;
       width: 100%;
@@ -76,15 +72,13 @@
       width: 100%;
       height: 100%;
       object-fit: cover;
-      opacity: 0.4; /* 참고 사진 40% */
+      opacity: 0.4;
       pointer-events: none;
       display: none;
     }
     .guide-overlay.active {
       display: block;
     }
-
-    /* 뷰파인더 하단 내부 배율 버튼 (0.5x / 1.0x) */
     .zoom-overlay {
       position: absolute;
       left: 50%;
@@ -121,19 +115,15 @@
       border: 1px solid rgba(255, 214, 10, 0.65);
       transform: scale(1.06);
     }
-
-    /* 상태 메시지 */
     #status {
       width: 100%;
       max-width: 430px;
       font-size: 12px;
-      color: rgba(255, 255, 255, 0.65);
+      color: rgba(255, 255, 255, 0.72);
       text-align: center;
       min-height: 18px;
       line-height: 1.35;
     }
-
-    /* 하단 카메라 컨트롤 바 (가이드 버튼 - 셔터 - 전·후면 전환) */
     .bottom-controls {
       width: 100%;
       max-width: 430px;
@@ -169,8 +159,6 @@
       opacity: 0.35;
       cursor: not-allowed;
     }
-
-    /* iOS 스타일 흰색 이중 링 셔터 버튼 */
     .shutter-btn {
       width: 74px;
       height: 74px;
@@ -195,8 +183,6 @@
       transform: scale(0.88);
       background: #e5e5ea;
     }
-
-    /* 촬영 결과 프리뷰 & 저장 영역 */
     .capture-card {
       width: 100%;
       max-width: 430px;
@@ -251,7 +237,7 @@
   </div>
 
   <div class="viewfinder">
-    <video id="video" autoplay playsinline></video>
+    <video id="video" autoplay playsinline muted></video>
     <img id="guide" class="guide-overlay" alt="가이드 사진" />
 
     <div class="zoom-overlay" aria-label="카메라 배율">
@@ -260,7 +246,7 @@
     </div>
   </div>
 
-  <div id="status"></div>
+  <div id="status">카메라를 준비하는 중이에요...</div>
 
   <div class="bottom-controls">
     <div class="side-stack">
@@ -305,12 +291,19 @@
     let latestBlob = null;
     let currentGuideUrl = null;
     let currentStream = null;
-    let facingMode = "environment"; // "environment"(후면) | "user"(전면)
-    let zoomLevel = 1.0; // 0.5 | 1.0
+    let facingMode = "environment";
+    let zoomLevel = 1.0;
 
     function applyZoomUI() {
       zoom05Btn.classList.toggle("active", zoomLevel === 0.5);
       zoom10Btn.classList.toggle("active", zoomLevel === 1.0);
+    }
+
+    function stopCurrentStream() {
+      if (currentStream) {
+        currentStream.getTracks().forEach((track) => track.stop());
+        currentStream = null;
+      }
     }
 
     async function findUltraWideDeviceId() {
@@ -332,7 +325,7 @@
         return false;
       }
       const caps = track.getCapabilities();
-      if (caps.zoom) {
+      if (caps.zoom && typeof caps.zoom.min === "number" && typeof caps.zoom.max === "number") {
         const clamped = Math.min(caps.zoom.max, Math.max(caps.zoom.min, targetZoom));
         try {
           await track.applyConstraints({ advanced: [{ zoom: clamped }] });
@@ -344,10 +337,29 @@
       return false;
     }
 
-    async function startCamera(targetFacingMode, targetZoom = zoomLevel) {
-      if (currentStream) {
-        currentStream.getTracks().forEach((track) => track.stop());
+    async function openStream(constraint) {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: constraint,
+        audio: false,
+      });
+      video.srcObject = stream;
+      try {
+        await video.play();
+      } catch (e) {
+        // autoplay 속성과 함께 재생 시도
       }
+      return stream;
+    }
+
+    async function startCamera(targetFacingMode, targetZoom = zoomLevel) {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        statusEl.textContent = "이 브라우저는 카메라 기능을 지원하지 않아요.";
+        return;
+      }
+
+      const prevStream = currentStream;
+      const prevFacing = facingMode;
+      const prevZoom = zoomLevel;
 
       try {
         let videoConstraint = { facingMode: { ideal: targetFacingMode } };
@@ -361,8 +373,153 @@
           }
         }
 
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: videoConstraint,
-          audio: false,
-        });
-        current
+        const nextStream = await openStream(videoConstraint);
+        if (prevStream && prevStream !== nextStream) {
+          prevStream.getTracks().forEach((track) => track.stop());
+        }
+
+        currentStream = nextStream;
+        facingMode = targetFacingMode;
+        zoomLevel = targetZoom;
+
+        const appliedZoom = await tryApplyTrackZoom(nextStream, targetZoom);
+        applyZoomUI();
+
+        if (targetZoom === 0.5) {
+          statusEl.textContent = (usedUltraWideDevice || appliedZoom)
+            ? "0.5x 광각 전환을 시도했어요."
+            : "0.5x 선택됨 (브라우저 제한으로 기본 카메라가 유지될 수 있어요).";
+        } else {
+          statusEl.textContent = targetFacingMode === "user"
+            ? "전면 카메라 (1.0x)"
+            : "후면 카메라 (1.0x)";
+        }
+      } catch (err) {
+        // 0.5x 전용 장치/제약 실패 시 기본 facingMode 스트림으로 복구 시도
+        if (targetZoom === 0.5) {
+          try {
+            const fallbackStream = await openStream({ facingMode: { ideal: targetFacingMode } });
+            if (prevStream && prevStream !== fallbackStream) {
+              prevStream.getTracks().forEach((track) => track.stop());
+            }
+            currentStream = fallbackStream;
+            facingMode = targetFacingMode;
+            zoomLevel = 1.0;
+            applyZoomUI();
+            statusEl.textContent = "이 기기에서는 0.5x 전환이 제한되어 1.0x로 유지돼요.";
+            return;
+          } catch (fallbackErr) {
+            // 아래 오류 처리로 진행
+          }
+        }
+
+        // 이전 스트림이 살아있으면 유지
+        if (prevStream && prevStream.active) {
+          currentStream = prevStream;
+          facingMode = prevFacing;
+          zoomLevel = prevZoom;
+          video.srcObject = prevStream;
+          applyZoomUI();
+        } else {
+          stopCurrentStream();
+        }
+
+        const errName = err && err.name ? err.name : "오류";
+        statusEl.textContent = `카메라를 열 수 없어요 (${errName}). 권한과 기기 연결을 확인해 주세요.`;
+      }
+    }
+
+    zoom05Btn.addEventListener("click", () => startCamera(facingMode, 0.5));
+    zoom10Btn.addEventListener("click", () => startCamera(facingMode, 1.0));
+    switchCamera.addEventListener("click", () => {
+      const nextMode = facingMode === "environment" ? "user" : "environment";
+      startCamera(nextMode, zoomLevel);
+    });
+
+    guideInput.addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+
+      if (currentGuideUrl) {
+        URL.revokeObjectURL(currentGuideUrl);
+      }
+      currentGuideUrl = URL.createObjectURL(file);
+      guide.src = currentGuideUrl;
+      guide.classList.add("active");
+      guideBadge.classList.add("visible");
+      toggleGuide.disabled = false;
+      toggleGuide.classList.add("active-toggle");
+      toggleGuide.textContent = "가이드 끄기";
+      statusEl.textContent = "참고 사진이 40%로 표시됩니다.";
+    });
+
+    toggleGuide.addEventListener("click", () => {
+      if (!guide.src) return;
+      const isActive = guide.classList.toggle("active");
+      guideBadge.classList.toggle("visible", isActive);
+      toggleGuide.classList.toggle("active-toggle", isActive);
+      toggleGuide.textContent = isActive ? "가이드 끄기" : "가이드 켜기";
+    });
+
+    snap.addEventListener("click", () => {
+      if (!video.videoWidth) {
+        statusEl.textContent = "카메라 화면이 아직 준비되지 않았어요.";
+        return;
+      }
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      photo.src = canvas.toDataURL("image/jpeg", 0.92);
+      photo.classList.add("has-photo");
+      emptyHint.classList.add("hidden");
+
+      canvas.toBlob(
+        (blob) => {
+          latestBlob = blob;
+          save.disabled = !blob;
+          statusEl.textContent = "촬영 완료! 아래 '사진 저장하기'를 눌러보세요.";
+        },
+        "image/jpeg",
+        0.92
+      );
+    });
+
+    save.addEventListener("click", async () => {
+      if (!latestBlob) return;
+
+      const fileName = `camera_${Date.now()}.jpg`;
+      const file = new File([latestBlob], fileName, { type: "image/jpeg" });
+
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: "촬영한 사진",
+          });
+          statusEl.textContent = "공유 메뉴에서 '이미지 저장'을 누르면 사진 앱에 저장돼요.";
+          return;
+        } catch (err) {
+          if (err && err.name === "AbortError") {
+            statusEl.textContent = "저장이 취소되었어요.";
+            return;
+          }
+        }
+      }
+
+      const url = URL.createObjectURL(latestBlob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      statusEl.textContent = "사진 파일 다운로드를 시작했어요.";
+    });
+
+    startCamera(facingMode, zoomLevel);
+  </script>
+</body>
+</html>
