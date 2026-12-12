@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>구도 가이드 카메라</title>
+  <style>
+    body {
+      margin: 0;
+      background: #111;
+      color: #fff;
+      font-family: sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px;
+      gap: 14px;
+    }
+    .camera-box {
+      position: relative;
+      width: 100%;
+      max-width: 420px;
+      border-radius: 12px;
+      overflow: hidden;
+      background: #000;
+    }
+    video {
+      width: 100%;
+      display: block;
+    }
+    .guide-overlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      opacity: 0.3; /* 가이드 사진 30% 표시 */
+      pointer-events: none;
+      display: none;
+    }
+    .guide-overlay.active {
+      display: block;
+    }
+    img#photo {
+      width: 100%;
+      max-width: 420px;
+      border-radius: 12px;
+      background: #000;
+    }
+    .btn-group {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    button, .file-label {
+      padding: 11px 18px;
+      font-size: 15px;
+      border: none;
+      border-radius: 999px;
+      background: #2c2c2e;
+      color: #fff;
+      font-weight: bold;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #snap {
+      background: #fff;
+      color: #111;
+    }
+    #save {
+      background: #34c759;
+      color: #fff;
+    }
+    button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    #status {
+      font-size: 14px;
+      color: #ccc;
+      min-height: 20px;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <h2>구도 가이드 카메라</h2>
+
+  <div class="camera-box">
+    <video id="video" autoplay playsinline></video>
+    <img id="guide" class="guide-overlay" alt="가이드 사진" />
+  </div>
+
+  <div class="btn-group">
+    <label class="file-label" for="guideInput">
+      참고 사진 고르기
+    </label>
+    <input id="guideInput" type="file" accept="image/*" style="display:none;" />
+    <button id="toggleGuide" type="button" disabled>가이드 끄기/켜기</button>
+  </div>
+
+  <div class="btn-group">
+    <button id="snap" type="button">사진 찍기</button>
+    <button id="save" type="button" disabled>사진 저장하기</button>
+  </div>
+
+  <div id="status"></div>
+  <canvas id="canvas" style="display:none;"></canvas>
+  <img id="photo" alt="찍힌 사진이 여기에 나타납니다" />
+
+  <script>
+    const video = document.getElementById("video");
+    const guide = document.getElementById("guide");
+    const guideInput = document.getElementById("guideInput");
+    const toggleGuide = document.getElementById("toggleGuide");
+    const canvas = document.getElementById("canvas");
+    const photo = document.getElementById("photo");
+    const snap = document.getElementById("snap");
+    const save = document.getElementById("save");
+    const statusEl = document.getElementById("status");
+
+    let latestBlob = null;
+    let currentGuideUrl = null;
+
+    navigator.mediaDevices
+      .getUserMedia({ video: { facingMode: "environment" }, audio: false })
+      .then((stream) => {
+        video.srcObject = stream;
+      })
+      .catch((err) => {
+        console.log("카메라 연결 안 됨:", err);
+        statusEl.textContent = "카메라에 연결할 수 없어요. (HTTPS 주소나 카메라 권한을 확인해 주세요)";
+      });
+
+    guideInput.addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+
+      if (currentGuideUrl) {
+        URL.revokeObjectURL(currentGuideUrl);
+      }
+      currentGuideUrl = URL.createObjectURL(file);
+      guide.src = currentGuideUrl;
+      guide.classList.add("active");
+      toggleGuide.disabled = false;
+      toggleGuide.textContent = "가이드 끄기";
+      statusEl.textContent = "참고 사진이 30% 가이드로 올라왔어요. 구도와 포즈를 맞춰보세요!";
+    });
+
+    toggleGuide.addEventListener("click", () => {
+      if (!guide.src) return;
+      const isActive = guide.classList.toggle("active");
+      toggleGuide.textContent = isActive ? "가이드 끄기" : "가이드 켜기";
+    });
+
+    snap.addEventListener("click", () => {
+      if (!video.videoWidth) {
+        statusEl.textContent = "아직 카메라 화면이 준비되지 않았어요.";
+        return;
+      }
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      photo.src = canvas.toDataURL("image/jpeg", 0.92);
+
+      canvas.toBlob(
+        (blob) => {
+          latestBlob = blob;
+          save.disabled = !blob;
+          statusEl.textContent = "사진이 찍혔어요! '사진 저장하기'를 눌러보세요.";
+        },
+        "image/jpeg",
+        0.92
+      );
+    });
+
+    save.addEventListener("click", async () => {
+      if (!latestBlob) return;
+
+      const fileName = `camera_${Date.now()}.jpg`;
+      const file = new File([latestBlob], fileName, { type: "image/jpeg" });
+
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: "촬영한 사진",
+          });
+          statusEl.textContent = "공유 메뉴에서 '이미지 저장'을 누르면 사진 앱에 저장돼요.";
+          return;
+        } catch (err) {
+          if (err && err.name === "AbortError") {
+            statusEl.textContent = "저장이 취소되었어요.";
+            return;
+          }
+        }
+      }
+
+      const url = URL.createObjectURL(latestBlob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      statusEl.textContent = "사진 파일 다운로드를 시작했어요.";
+    });
+  </script>
+</body>
+</html>
